@@ -70,6 +70,11 @@ const HWP_OPEN_PICKER_TYPES: FilePickerType[] = [{
 }];
 
 export function documentFileInputAccept(pdfImportEnabled = false): string {
+  // iPadOS는 .hwp/.hwpx를 모르는 형식으로 보아 파일 선택 창에서 비활성화한다.
+  // 제한을 비워 두고, 형식 검사는 선택 뒤 isSupportedDocumentFileName이 한다.
+  const nav = globalThis.navigator;
+  if (nav && (/iPad|iPhone|iPod/.test(nav.userAgent)
+    || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1))) return '';
   return '.hwp,.hwpx,.hml,application/xml,text/xml'
     + (pdfImportEnabled ? ',.pdf,application/pdf' : '');
 }
