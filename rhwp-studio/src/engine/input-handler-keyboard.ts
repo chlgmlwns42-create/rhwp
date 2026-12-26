@@ -774,6 +774,19 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
       this.finishIOSInput();
     }
   }
+  // iPadOS Safari는 선택된 DOM 글자가 없으면 ⌘C/⌘X에 copy/cut 이벤트를 보내지 않는다.
+  // 숨은 입력칸에 폭 없는 글자를 잠시 선택해 두고, 기본 동작이 기존 onCopy/onCut을 부르게 한다.
+  if (this._isIOS && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey
+    && (e.code === 'KeyC' || e.code === 'KeyX')
+    && (this.cursor.hasSelection() || this.cursor.isInCellSelectionMode())) {
+    const input = this.textarea as HTMLElement;
+    const marker = '\u200b';
+    input.textContent = marker;
+    window.getSelection()?.selectAllChildren(input);
+    setTimeout(() => { if (input.textContent === marker) input.textContent = ''; }, 300);
+    return;
+  }
+
   if (['Delete', 'Backspace', 'Enter', 'Tab'].includes(e.key)
     && !(e.key === 'Tab' && this.isFormMode?.())
     && this.cursor.hasSelection()
