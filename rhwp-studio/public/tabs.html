@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="한글 탭">
+<title>한글 탭 편집기</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: -apple-system, sans-serif; }
+  body { display: flex; flex-direction: column; background: #222; padding-top: env(safe-area-inset-top); box-sizing: border-box; }
+  #bar { display: flex; gap: 4px; padding: 6px 6px 0; overflow-x: auto; flex: none; }
+  .tab, .btn { border: 0; font: 14px -apple-system, sans-serif; color: #ddd; background: #333; height: 36px; white-space: nowrap; }
+  .tab { display: flex; align-items: center; border-radius: 8px 8px 0 0; flex: none; }
+  .tab.on { background: #555; color: #fff; }
+  .tab button { background: none; border: 0; color: inherit; font: inherit; height: 100%; padding: 0 12px; }
+  .tab .name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; padding-right: 4px; }
+  .btn { border-radius: 8px; padding: 0 14px; flex: none; }
+  #views { position: relative; flex: 1; }
+  #views iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; visibility: hidden; }
+  #views iframe.on { visibility: visible; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <button class="btn" id="add" type="button">＋ 새 탭</button>
+  <button class="btn" id="open" type="button">여러 파일 열기</button>
+</div>
+<div id="views"></div>
+<input type="file" id="files" multiple hidden>
+<script>
+  // 탭마다 편집기를 iframe 으로 하나씩 띄운다. 편집기 코드는 바꾸지 않는다.
+  const bar = document.getElementById('bar');
+  const views = document.getElementById('views');
+  const picker = document.getElementById('files');
+  const addButton = document.getElementById('add');
+  const tabs = [];
+  let current = null;
+
+  function select(t) {
+    current = t;
+    for (const x of tabs) {
+      x.el.classList.toggle('on', x === t);
+      x.frame.classList.toggle('on', x === t);
+    }
+    t.frame.contentWindow?.focus();
+  }
+
+  // 편집기가 저장 안 한 변경이 있으면 beforeunload 를 취소한다.
+  function isDirty(t) {
+    const ev = new Event('beforeunload', { cancelable: true });
+    t.frame.contentWindow.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  }
+
+  function close(t) {
+    if (isDirty(t) && !confirm('저장하지 않은 내용이 있어요. 탭을 닫을까요?')) return;
+    const i = tabs.indexOf(t);
+    tabs.splice(i, 1);
+    t.el.remove();
+    t.frame.remove();
+    if (!tabs.length) addTab();
+    else if (current === t) select(tabs[Math.max(0, i - 1)]);
+  }
+
+  // 편집기가 준비될 때까지 기다렸다가 파일 입력으로 문서를 넘긴다.
+  function load(t, file, tries = 0) {
+    const doc = t.frame.contentDocument;
+    const input = doc?.getElementById('file-input');
+    const ready = input && doc.getElementById('sb-message') && t.loaded
+      && !/로딩|초기화/.test(doc.getElementById('sb-message').textContent);
+    if (!ready) {
+      if (tries < 300) setTimeout(() => load(t, file, tries + 1), 200);
+      else alert(file.name + ' 파일을 열지 못했어요. 그 탭에서 열기를 눌러 주세요.');
+      return;
+    }
+    const data = new t.frame.contentWindow.DataTransfer();
+    data.items.add(file);
+    input.files = data.files;
+    input.dispatchEvent(new t.frame.contentWindow.Event('change'));
+  }
+
+  function addTab(file) {
+    const el = document.createElement('div');
+    el.className = 'tab';
+    const name = document.createElement('button');
+    name.type = 'button';
+    name.className = 'name';
+    name.textContent = file ? file.name : '새 탭';
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.textContent = '✕';
+    x.setAttribute('aria-label', '탭 닫기');
+    el.append(name, x);
+    bar.insertBefore(el, addButton);
+    const frame = document.createElement('iframe');
+    const t = { el, name, frame, loaded: false };
+    name.onclick = () => select(t);
+    x.onclick = () => close(t);
+    frame.onload = () => { t.loaded = true; };
+    frame.src = './';
+    views.append(frame);
+    tabs.push(t);
+    select(t);
+    if (file) load(t, file);
+  }
+
+  addButton.onclick = () => addTab();
+  document.getElementById('open').onclick = () => picker.click();
+  picker.onchange = () => {
+    if (!picker.files.length) return;
+    // 손대지 않은 빈 탭은 치운다.
+    const blank = tabs.filter(t => ['새 탭', '새 문서.hwp'].includes(t.name.textContent)
+      && t.loaded && !isDirty(t));
+    for (const file of picker.files) addTab(file);
+    picker.value = '';
+    blank.forEach(close);
+  };
+  // 편집기는 문서를 열면 제목에 파일 이름을 적는다.
+  setInterval(() => {
+    for (const t of tabs) {
+      const title = t.frame.contentDocument?.title;
+      const m = title && title.match(/^(.*?\.(hwpx?|hml))/i);
+      if (m) t.name.textContent = m[1];
+    }
+  }, 700);
+  addTab();
+</script>
+</body>
+</html>
